@@ -36,7 +36,7 @@ gh auth status
 Have these browser tabs open:
 1. GitHub repository: `https://github.com/danutek/cp4i`
 2. GitHub Actions tab: `https://github.com/danutek/cp4i/actions`
-3. Your AI assistant (Antigravity) open in the `cp4i` workspace
+3. **IBM Bob** open in the `cp4i` workspace (auto-loads `.bob/rules/01-mq-demo-guardrails.md` and `.bob/skills/mq-nativeha-demo/SKILL.md`)
 
 > **Order Tip:** Keep `alpha` (`kc1`) as `Active` through **Acts 1, 2, and 4** so GitHub Actions deploys smoothly against `169.48.154.115`, then run the **live failover** at the end of Act 4 (or anytime if you add `tejas1`/`tejas2` SSH access to `MQ_HOSTS`).
 
@@ -115,20 +115,20 @@ kubectl kustomize mq/k8s/workloads/mqm/qm-gclr-q/overlays/prod/cus | head -n 60
 > *"In an enterprise like Ishanti, AI should **never** bypass change control to mutate production ad hoc. Instead, pair AI with GitOps: AI handles triage, authoring, and verification; Git + GitHub Actions / Argo CD enforce review, policy, and auditability."*
 
 ### Live Prompt 1 — Estate-Wide Triage (Read-Only)
-Paste into Antigravity:
-> `Inspect kc1 (169.48.154.115) and give me a health comparison of QM1 (RDQM) and MYQMGR (Native HA), including where each primary is running, quorum/sync status, and current depth of all ISHANTI.* queues.`
+Paste into **IBM Bob**:
+> `Inspect kc1 (169.48.154.115) and give me a health comparison of QM1 (RDQM) and MYQMGR (Native HA), including where each primary is running, quorum/sync status, and current depth of all application queues.`
 
 ### Live Prompt 2 — AI + GitOps Governed Change (The Crowd-Pleaser)
-Paste into Antigravity:
-> `Add a new persistent local queue named ISHANTI.ORDERS.IN (max depth 50000, backout queue ISHANTI.DEMO.DLQ) to mq/demo/myqmgr.mqsc. Create a feature branch, commit the change, and open a GitHub pull request so GitHub Actions validates it.`
+Paste into **IBM Bob**:
+> `Add a new persistent local queue named ISHANTI.PAYMENTS.IN (max depth 50000, backout queue ISHANTI.DEMO.DLQ) via GitOps. Create a feature branch, commit the change, and open a GitHub pull request so GitHub Actions validates it.`
 
 Walk Ishanti through the governance loop live:
-1. Antigravity edits [myqmgr.mqsc](./myqmgr.mqsc), runs `validate-mqsc.sh`, pushes a branch, and opens a PR via `gh`.
+1. IBM Bob creates a modular MQSC file in `mq/demo/queues/`, runs `validate-mqsc.sh`, pushes a branch, and opens a PR via `gh`.
 2. **GitHub Actions runs `validate-mqsc` automatically on the PR** (show the green check in GitHub).
 3. You review and click **Merge Pull Request** (human approval gate!).
-4. **GitHub Actions automatically deploys `ISHANTI.ORDERS.IN` to `MYQMGR`** and verifies `QUORUM(3/3)`.
-5. Ask Antigravity:
-   > `Verify that ISHANTI.ORDERS.IN is live on MYQMGR and confirm Native HA is still 3/3 in sync.`
+4. **GitHub Actions automatically deploys `ISHANTI.PAYMENTS.IN` to `MYQMGR`** and verifies `QUORUM(3/3)`.
+5. Ask IBM Bob:
+   > `Merged — verify that ISHANTI.PAYMENTS.IN is live on MYQMGR and confirm Native HA is still 3/3 in sync.`
 
 ### Live Prompt 3 — Production AI Architecture (MCP)
 Briefly show [mq/mq_mcp/README.md](../mq_mcp/README.md):
