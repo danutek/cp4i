@@ -81,18 +81,22 @@ print(json.dumps([parse_qmgr_yaml(Path(p)) for p in sys.argv[1:]]))
 PY
 )"
 
+SPECS_B64="$(printf '%s' "$SPECS_JSON" | base64 | tr -d '\n')"
+
 echo "Reconciling ${#SPEC_FILES[@]} Native HA queue manager spec(s) via ${MQ_USER}@${MQ_HOST} (DRY_RUN=${DRY_RUN})..."
 
 # Execute reconciliation on kc1 (hopping to tejas1/tejas2 as mqm)
-RECONCILE_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${MQ_HOST}" "sudo -n -u mqm python3 - '${DRY_RUN}'" <<PY_EOF
+RECONCILE_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${MQ_HOST}" "sudo -n -u mqm python3 - '${DRY_RUN}' '${SPECS_B64}'" <<'PY_EOF'
+import base64
 import json
+import re
 import secrets
 import subprocess
 import sys
 import time
 
 dry_run = sys.argv[1].lower() == "true"
-specs = json.loads('''${SPECS_JSON}''')
+specs = json.loads(base64.b64decode(sys.argv[2]).decode("utf-8"))
 
 def run_on(host, cmd, check=True, input_text=None):
     if host == "kc1":
@@ -198,9 +202,9 @@ for spec in specs:
                 print(f"  [{host}/{iname}] DRY_RUN: would write NativeHALocalInstance + 3 NativeHAInstance stanzas to {qmini}")
             else:
                 print(f"  [{host}/{iname}] Writing complete Native HA + TLS stanzas to {qmini}...")
-                # Strip any stub NativeHALocalInstance block created by crtmqm -lr before appending
-                run_on(host, f"python3 -c \"import re, pathlib; p=pathlib.Path('{qmini}'); txt=p.read_text(); txt=re.sub(r'(?ms)^NativeHALocalInstance:.*?(?=^\\S|\\Z)', '', txt).rstrip()+'\\n'; p.write_text(txt)\"")
-                run_on(host, f"cat >> '{qmini}'", input_text=stanza)
+                cur_ini = run_on(host, f"cat '{qmini}'").stdout
+                cleaned = re.sub(r"(?ms)^NativeHALocalInstance:.*?(?=^\S|\Z)", "", cur_ini).rstrip() + "\n"
+                run_on(host, f"cat > '{qmini}'", input_text=cleaned + stanza)
                 updated_ini_hosts.add(host)
 
     # Step 4: Enable & start (or restart if qm.ini updated) systemd mqmonitor@<QMGR>.service on all 3 hosts
