@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition [4/5]: NML Cygni (~1,400-1,590 solar radii)
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('NML_CYGNI.ISHANTI.ORDERS.IN') +
+       DESCR('#4 largest star NML Cygni orders queue') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
