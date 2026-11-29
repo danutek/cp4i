@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition [3/5]: RW Cephei (~1,535-1,600 solar radii)
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('RW_CEPHEI.ISHANTI.ORDERS.IN') +
+       DESCR('#3 largest star RW Cephei orders queue') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
