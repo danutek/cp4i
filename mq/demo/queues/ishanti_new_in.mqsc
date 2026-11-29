@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition: ISHANTI.NEW.IN
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('ISHANTI.NEW.IN') +
+       DESCR('Ishanti new inbound queue - added via AI + GitOps PR') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
