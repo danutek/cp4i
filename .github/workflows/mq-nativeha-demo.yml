@@ -21,10 +21,6 @@ on:
         default: false
         type: boolean
 
-concurrency:
-  group: mq-nativeha-myqmgr
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
@@ -55,6 +51,9 @@ jobs:
     name: Deploy MQSC to Native HA (MYQMGR)
     needs: validate-mqsc
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: mq-nativeha-myqmgr
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
