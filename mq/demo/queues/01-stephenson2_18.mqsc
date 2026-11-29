@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition [1/5]: Stephenson 2-18 (~2,150 solar radii)
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('STEPHENSON2_18.ISHANTI.ORDERS.IN') +
+       DESCR('#1 largest star Stephenson 2-18 orders queue') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
