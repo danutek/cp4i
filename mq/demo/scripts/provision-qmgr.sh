@@ -94,7 +94,7 @@ import time
 dry_run = sys.argv[1].lower() == "true"
 specs = json.loads('''${SPECS_JSON}''')
 
-def run_on(host: str, cmd: str, check: bool = True, input_text: str | None = None) -> subprocess.CompletedProcess:
+def run_on(host, cmd, check=True, input_text=None):
     if host == "kc1":
         full = ["bash", "-lc", cmd]
     else:
