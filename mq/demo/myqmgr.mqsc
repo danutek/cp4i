@@ -29,6 +29,14 @@ DEFINE QLOCAL('ISHANTI.DEMO.DLQ') +
        MAXDEPTH(50000) +
        REPLACE
 
+DEFINE QLOCAL('ISHANTI.ORDERS.IN') +
+       DESCR('Ishanti orders inbound queue - added via AI + GitOps PR') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
+
 DEFINE CHANNEL('ISHANTI.APP.SVRCONN') +
        CHLTYPE(SVRCONN) +
        TRPTYPE(TCP) +
