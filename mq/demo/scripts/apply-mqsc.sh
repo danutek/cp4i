@@ -10,15 +10,27 @@ set -euo pipefail
 
 QMGR="${QMGR:-MYQMGR}"
 MQSC_FILE="${MQSC_FILE:-mq/demo/myqmgr.mqsc}"
+MQSC_DIR="${MQSC_DIR:-mq/demo/queues}"
 MQ_USER="${MQ_USER:-danutek}"
 MQ_HOSTS="${MQ_HOSTS:-${MQ_HOST:-169.48.154.115}}"
 SSH_KEY_FILE="${SSH_KEY_FILE:-}"
 DRY_RUN="${DRY_RUN:-false}"
 
-if [[ ! -f "$MQSC_FILE" ]]; then
-  echo "ERROR: MQSC file not found: $MQSC_FILE" >&2
-  exit 1
+MQSC_FILES=("$MQSC_FILE")
+if [[ -d "$MQSC_DIR" ]]; then
+  shopt -s nullglob
+  for extra in "$MQSC_DIR"/*.mqsc; do
+    MQSC_FILES+=("$extra")
+  done
+  shopt -u nullglob
 fi
+
+for f in "${MQSC_FILES[@]}"; do
+  if [[ ! -f "$f" ]]; then
+    echo "ERROR: MQSC file not found: $f" >&2
+    exit 1
+  fi
+done
 
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
 if [[ -n "$SSH_KEY_FILE" ]]; then
@@ -60,8 +72,9 @@ fi
 if [[ "$DRY_RUN" == "true" ]]; then
   echo "DRY_RUN=true: Skipping runmqsc apply. Verifying current Native HA health on ${ACTIVE_HOST}..."
 else
-  echo "Applying ${MQSC_FILE} to ${QMGR} on ${ACTIVE_HOST}..."
-  APPLY_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}'" < "$MQSC_FILE" 2>&1)"
+  echo "Applying ${#MQSC_FILES[@]} MQSC file(s) (${MQSC_FILES[*]}) to ${QMGR} on ${ACTIVE_HOST}..."
+  COMBINED_MQSC="$(for f in "${MQSC_FILES[@]}"; do cat "$f"; printf '\n'; done)"
+  APPLY_OUT="$(printf '%s\n' "$COMBINED_MQSC" | ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}'" 2>&1)"
   echo "$APPLY_OUT"
 
   # Fail on MQSC errors (AMQ*E / AMQ*S) or processing failures
@@ -91,8 +104,8 @@ if ! echo "$NHA_OUT" | grep -q "INSYNC(yes)"; then
 fi
 
 echo ""
-echo "=== Deployed ISHANTI.* Objects on ${QMGR} (replicated to all 3 nodes) ==="
-OBJ_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "printf \"DIS QLOCAL('ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}'" 2>&1)"
+echo "=== Deployed ISHANTI Objects on ${QMGR} (replicated to all 3 nodes) ==="
+OBJ_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "printf \"DIS QLOCAL('ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST\nDIS QLOCAL('*.ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}'" 2>&1)"
 echo "$OBJ_OUT"
 
 # Append structured summary when running inside GitHub Actions
@@ -101,7 +114,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     echo "## Native HA Deployment Summary (\`${QMGR}\`)"
     echo ""
     echo "- **Target Active Host:** \`${ACTIVE_HOST}\`"
-    echo "- **MQSC File:** \`${MQSC_FILE}\`"
+    echo "- **MQSC Files Applied:** \`${MQSC_FILES[*]}\`"
     echo "- **Dry Run:** \`${DRY_RUN}\`"
     echo "- **Quorum Gate:** Passed (\`QUORUM(3/3)\`, \`INSYNC(yes)\`)"
     echo ""

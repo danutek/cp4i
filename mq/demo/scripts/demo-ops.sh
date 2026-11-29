@@ -54,7 +54,7 @@ cmd_status() {
 
 cmd_verify_queues() {
   remote "
-    printf \"DIS QLOCAL('ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST DESCR\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR_NHA}'
+    printf \"DIS QLOCAL('ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST DESCR\nDIS QLOCAL('*.ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST DESCR\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR_NHA}'
   "
 }
 

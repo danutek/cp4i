@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - "mq/demo/myqmgr.mqsc"
+      - "mq/demo/queues/**"
       - "mq/demo/scripts/**"
       - ".github/workflows/mq-nativeha-demo.yml"
   push:
     branches: [main]
     paths:
       - "mq/demo/myqmgr.mqsc"
+      - "mq/demo/queues/**"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -37,15 +39,15 @@ jobs:
       - name: Run MQSC syntax, idempotency, and security checks
         run: |
           chmod +x mq/demo/scripts/validate-mqsc.sh
-          ./mq/demo/scripts/validate-mqsc.sh mq/demo/myqmgr.mqsc
+          ./mq/demo/scripts/validate-mqsc.sh
 
       - name: Write validation summary
         run: |
           {
             echo "## MQSC Governance Validation"
             echo ""
-            echo "- **File:** \`mq/demo/myqmgr.mqsc\`"
-            echo "- **Checks:** Syntax, \`REPLACE\` idempotency, \`DEFPSIST(YES)\` durability, \`CHLAUTH/CONNAUTH\` guardrails, non-destructive policy"
+            echo "- **Scope:** \`mq/demo/myqmgr.mqsc\` + \`mq/demo/queues/*.mqsc\`"
+            echo "- **Checks:** Syntax, MQ naming rules, \`REPLACE\` idempotency, \`DEFPSIST(YES)\` durability, \`CHLAUTH/CONNAUTH\` guardrails, non-destructive policy"
             echo "- **Result:** Passed"
           } >> "$GITHUB_STEP_SUMMARY"
 
