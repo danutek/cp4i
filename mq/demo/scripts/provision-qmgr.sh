@@ -172,17 +172,19 @@ for spec in specs:
                     run_on("kc1", f"scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new '{ssl_dir}'/keystore.* '{host}:{ssl_dir}/'")
                     run_on(host, f"chmod 640 '{ssl_dir}'/keystore.*")
 
-    # Step 3: Ensure NativeHALocalInstance + 3 NativeHAInstance stanzas in qm.ini on all 3 hosts
+    # Step 3: Ensure complete NativeHALocalInstance (with TLS) + 3 NativeHAInstance stanzas in qm.ini
+    # Note: `crtmqm -lr` creates a stub `NativeHALocalInstance: Name=<inst>` without TLS or peers.
     peer_block = "\n".join(
         f"NativeHAInstance:\n   Name={i['name']}\n   ReplicationAddress={i['host']}({rport})"
         for i in instances
     )
+    updated_ini_hosts = set()
     for inst in instances:
         iname, host = inst["name"], inst["host"]
         qmini = f"/var/mqm/qmgrs/{qm}/qm.ini"
-        chk_ini = run_on(host, f"grep -q '^NativeHALocalInstance:' '{qmini}'", check=False)
+        chk_ini = run_on(host, f"grep -q '^NativeHAInstance:' '{qmini}'", check=False)
         if chk_ini.returncode == 0:
-            print(f"  [{host}/{iname}] Native HA stanzas already configured in qm.ini.")
+            print(f"  [{host}/{iname}] Native HA peer stanzas already configured in qm.ini.")
         else:
             stanza = (
                 f"\nNativeHALocalInstance:\n"
@@ -193,12 +195,15 @@ for spec in specs:
                 f"{peer_block}\n"
             )
             if dry_run:
-                print(f"  [{host}/{iname}] DRY_RUN: would append Native HA stanzas to {qmini}")
+                print(f"  [{host}/{iname}] DRY_RUN: would write NativeHALocalInstance + 3 NativeHAInstance stanzas to {qmini}")
             else:
-                print(f"  [{host}/{iname}] Writing Native HA stanzas to {qmini}...")
+                print(f"  [{host}/{iname}] Writing complete Native HA + TLS stanzas to {qmini}...")
+                # Strip any stub NativeHALocalInstance block created by crtmqm -lr before appending
+                run_on(host, f"python3 -c \"import re, pathlib; p=pathlib.Path('{qmini}'); txt=p.read_text(); txt=re.sub(r'(?ms)^NativeHALocalInstance:.*?(?=^\\S|\\Z)', '', txt).rstrip()+'\\n'; p.write_text(txt)\"")
                 run_on(host, f"cat >> '{qmini}'", input_text=stanza)
+                updated_ini_hosts.add(host)
 
-    # Step 4: Enable & start systemd mqmonitor@<QMGR>.service on all 3 hosts
+    # Step 4: Enable & start (or restart if qm.ini updated) systemd mqmonitor@<QMGR>.service on all 3 hosts
     for inst in instances:
         iname, host = inst["name"], inst["host"]
         unit = f"mqmonitor@{qm}.service"
@@ -207,7 +212,10 @@ for spec in specs:
             print(f"  [{host}/{iname}] DRY_RUN: {unit} current state = {chk_svc.stdout.strip() or 'inactive'}")
         else:
             chk_svc = run_on(host, f"systemctl is-active '{unit}'", check=False)
-            if chk_svc.returncode != 0:
+            if host in updated_ini_hosts:
+                print(f"  [{host}/{iname}] Enabling and restarting {unit} with updated qm.ini...")
+                run_on(host, f"sudo -n systemctl enable '{unit}' && sudo -n systemctl restart '{unit}'")
+            elif chk_svc.returncode != 0:
                 print(f"  [{host}/{iname}] Enabling and starting {unit}...")
                 run_on(host, f"sudo -n systemctl enable --now '{unit}'")
             else:
