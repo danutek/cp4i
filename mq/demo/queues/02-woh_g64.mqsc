@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition [2/5]: WOH G64 (~1,540-1,730 solar radii)
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('WOH_G64.ISHANTI.ORDERS.IN') +
+       DESCR('#2 largest star WOH G64 orders queue') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
