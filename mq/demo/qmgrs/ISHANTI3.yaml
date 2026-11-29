@@ -1,0 +1,26 @@
+# =============================================================================
+# Declarative IBM MQ Native HA Queue Manager Specification (IaC Demo: ISHANTI3)
+# Provisioned automatically across kc1, tejas1, and tejas2 by GitHub Actions.
+# =============================================================================
+name: ISHANTI3
+description: Ishanti Native HA queue manager provisioned declaratively via IaC
+listenerPort: 1416
+replicationPort: 9416
+log:
+  filePages: 4096
+  primaryFiles: 5
+  secondaryFiles: 5
+tls:
+  cipherSpec: ANY_TLS12_OR_HIGHER
+  certificateLabel: nha-qm-replication
+instances:
+  - name: alpha
+    host: kc1
+  - name: beta
+    host: tejas1
+  - name: gamma
+    host: tejas2
+queues:
+  - name: ISHANTI3.ORDERS.IN
+    description: Ishanti3 orders inbound queue - provisioned via GitOps IaC
+    maxDepth: 50000
