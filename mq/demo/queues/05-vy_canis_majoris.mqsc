@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition [5/5]: VY Canis Majoris (~1,420 solar radii)
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('VY_CANIS_MAJORIS.ISHANTI.ORDERS.IN') +
+       DESCR('#5 largest star VY Canis Majoris orders queue') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
