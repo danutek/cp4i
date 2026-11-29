@@ -104,8 +104,8 @@ if ! echo "$NHA_OUT" | grep -q "INSYNC(yes)"; then
 fi
 
 echo ""
-echo "=== Deployed ISHANTI Objects on ${QMGR} (replicated to all 3 nodes) ==="
-OBJ_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "printf \"DIS QLOCAL('ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST\nDIS QLOCAL('*.ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}'" 2>&1)"
+echo "=== Deployed Application Objects on ${QMGR} (replicated to all 3 nodes) ==="
+OBJ_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "printf \"DIS QLOCAL(*) CURDEPTH MAXDEPTH DEFPSIST BOQNAME DESCR\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}' | awk '/^AMQ8409I:/{blk=\$0; next} blk!=\"\"{blk=blk\"\n\"\$0; if(/MAXDEPTH\(/){if(blk !~ /QUEUE\((SYSTEM\.|AMQ\.)/) print blk; blk=\"\"}; next} /CHANNEL\(ISHANTI\./{print}'" 2>&1)"
 echo "$OBJ_OUT"
 
 # Append structured summary when running inside GitHub Actions

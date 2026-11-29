@@ -54,7 +54,7 @@ cmd_status() {
 
 cmd_verify_queues() {
   remote "
-    printf \"DIS QLOCAL('ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST DESCR\nDIS QLOCAL('*.ISHANTI.*') CURDEPTH MAXDEPTH DEFPSIST DESCR\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR_NHA}'
+    printf \"DIS QLOCAL(*) CURDEPTH MAXDEPTH DEFPSIST BOQNAME DESCR\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR_NHA}' | awk '/^AMQ8409I:/{blk=\$0; next} blk!=\"\"{blk=blk\"\n\"\$0; if(/MAXDEPTH\(/){if(blk !~ /QUEUE\((SYSTEM\.|AMQ\.)/) print blk; blk=\"\"}; next} /CHANNEL\(ISHANTI\./{print}'
   "
 }
 
