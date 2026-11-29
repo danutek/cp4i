@@ -4,15 +4,17 @@ set -euo pipefail
 # =============================================================================
 # Apply Declarative MQSC to Native HA Queue Manager (MYQMGR) over SSH
 #
-# Supports single host (MQ_HOST) or comma-separated host list (MQ_HOSTS) to
-# automatically locate the node running ROLE(Active).
+# Failover-resilient: connects to kc1 (MQ_HOST) and checks all 3 Native HA
+# nodes (kc1, tejas1, tejas2 via mqm SSH) to automatically locate whichever
+# node currently holds ROLE(Active).
 # =============================================================================
 
 QMGR="${QMGR:-MYQMGR}"
 MQSC_FILE="${MQSC_FILE:-mq/demo/myqmgr.mqsc}"
 MQSC_DIR="${MQSC_DIR:-mq/demo/queues}"
 MQ_USER="${MQ_USER:-danutek}"
-MQ_HOSTS="${MQ_HOSTS:-${MQ_HOST:-169.48.154.115}}"
+MQ_HOST="${MQ_HOST:-169.48.154.115}"
+CLUSTER_NODES="${CLUSTER_NODES:-kc1,tejas1,tejas2}"
 SSH_KEY_FILE="${SSH_KEY_FILE:-}"
 DRY_RUN="${DRY_RUN:-false}"
 
@@ -37,60 +39,71 @@ if [[ -n "$SSH_KEY_FILE" ]]; then
   SSH_OPTS+=(-i "$SSH_KEY_FILE")
 fi
 
-# Locate which host currently holds ROLE(Active) for QMGR
-ACTIVE_HOST=""
+# Run a command as mqm on any cluster node (local on kc1, mqm SSH to peers)
+run_on_node() {
+  local node="$1"
+  local cmd="$2"
+  if [[ "$node" == "kc1" ]]; then
+    ssh "${SSH_OPTS[@]}" "${MQ_USER}@${MQ_HOST}" "sudo -n -u mqm bash -lc $(printf '%q' "$cmd")"
+  else
+    ssh "${SSH_OPTS[@]}" "${MQ_USER}@${MQ_HOST}" "sudo -n -u mqm ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new '${node}' $(printf '%q' "$cmd")"
+  fi
+}
+
+ACTIVE_NODE=""
 LAST_STATUS=""
 
-IFS=',' read -r -a HOST_LIST <<< "$MQ_HOSTS"
-for host in "${HOST_LIST[@]}"; do
-  host="$(echo "$host" | xargs)"
-  [[ -z "$host" ]] && continue
-  echo "Checking Native HA role on ${MQ_USER}@${host} for ${QMGR}..."
-  if status_out=$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${host}" "/opt/mqm/bin/dspmq -m '${QMGR}' -o all" 2>&1); then
+IFS=',' read -r -a NODE_LIST <<< "$CLUSTER_NODES"
+for node in "${NODE_LIST[@]}"; do
+  node="$(echo "$node" | xargs)"
+  [[ -z "$node" ]] && continue
+  echo "Checking Native HA role on node '${node}' (via ${MQ_HOST}) for ${QMGR}..."
+  if status_out=$(run_on_node "$node" "/opt/mqm/bin/dspmq -m '${QMGR}' -o all" 2>&1); then
     LAST_STATUS="$status_out"
     if echo "$status_out" | grep -q "ROLE(Active)" && echo "$status_out" | grep -q "STATUS(Running)"; then
-      ACTIVE_HOST="$host"
-      echo "Found Active instance of ${QMGR} on ${ACTIVE_HOST}."
+      ACTIVE_NODE="$node"
+      echo "Found Active instance of ${QMGR} on node '${ACTIVE_NODE}'."
       break
     else
-      echo "Host ${host} is not Active: ${status_out}"
+      echo "Node '${node}' is not Active: ${status_out}"
     fi
   else
-    echo "Warning: could not query ${host}: ${status_out}" >&2
+    echo "Warning: could not query node '${node}': ${status_out}" >&2
   fi
 done
 
-if [[ -z "$ACTIVE_HOST" ]]; then
-  echo "ERROR: Could not locate a Running Active instance of ${QMGR} across [${MQ_HOSTS}]." >&2
-  if [[ -n "$LAST_STATUS" ]]; then
-    echo "Last status observed: ${LAST_STATUS}" >&2
-  fi
-  echo "Tip: If failover moved Active to tejas1 or tejas2, include their SSH hosts in MQ_HOSTS or fail back to kc1." >&2
+if [[ -z "$ACTIVE_NODE" ]]; then
+  echo "ERROR: Could not locate a Running Active instance of ${QMGR} across [${CLUSTER_NODES}]." >&2
+  [[ -n "$LAST_STATUS" ]] && echo "Last status observed: ${LAST_STATUS}" >&2
   exit 1
 fi
 
 if [[ "$DRY_RUN" == "true" ]]; then
-  echo "DRY_RUN=true: Skipping runmqsc apply. Verifying current Native HA health on ${ACTIVE_HOST}..."
+  echo "DRY_RUN=true: Skipping runmqsc apply. Verifying current Native HA health on '${ACTIVE_NODE}'..."
 else
-  echo "Applying ${#MQSC_FILES[@]} MQSC file(s) (${MQSC_FILES[*]}) to ${QMGR} on ${ACTIVE_HOST}..."
+  echo "Applying ${#MQSC_FILES[@]} MQSC file(s) (${MQSC_FILES[*]}) to ${QMGR} on Active node '${ACTIVE_NODE}'..."
   COMBINED_MQSC="$(for f in "${MQSC_FILES[@]}"; do cat "$f"; printf '\n'; done)"
-  APPLY_OUT="$(printf '%s\n' "$COMBINED_MQSC" | ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}'" 2>&1)"
+  if [[ "$ACTIVE_NODE" == "kc1" ]]; then
+    APPLY_OUT="$(printf '%s\n' "$COMBINED_MQSC" | ssh "${SSH_OPTS[@]}" "${MQ_USER}@${MQ_HOST}" "sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}'" 2>&1)"
+  else
+    APPLY_OUT="$(printf '%s\n' "$COMBINED_MQSC" | ssh "${SSH_OPTS[@]}" "${MQ_USER}@${MQ_HOST}" "sudo -n -u mqm ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new '${ACTIVE_NODE}' \"/opt/mqm/bin/runmqsc '${QMGR}'\"" 2>&1)"
+  fi
   echo "$APPLY_OUT"
 
   # Fail on MQSC errors (AMQ*E / AMQ*S) or processing failures
   if echo "$APPLY_OUT" | grep -Eq "^AMQ[0-9]+[ES]:|could not be processed|^(One|[0-9]+) commands? ha(s|ve) a syntax error"; then
-    echo "ERROR: MQSC application reported errors on ${ACTIVE_HOST}." >&2
+    echo "ERROR: MQSC application reported errors on '${ACTIVE_NODE}'." >&2
     exit 1
   fi
   if ! echo "$APPLY_OUT" | grep -q "No commands have a syntax error." || ! echo "$APPLY_OUT" | grep -q "All valid MQSC commands were processed."; then
-    echo "ERROR: MQSC output did not confirm clean execution on ${ACTIVE_HOST}." >&2
+    echo "ERROR: MQSC output did not confirm clean execution on '${ACTIVE_NODE}'." >&2
     exit 1
   fi
 fi
 
 echo ""
 echo "=== Post-Deploy Verification: Native HA Quorum & Sync ==="
-NHA_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "/opt/mqm/bin/dspmq -m '${QMGR}' -o nativeha -x" 2>&1)"
+NHA_OUT="$(run_on_node "$ACTIVE_NODE" "/opt/mqm/bin/dspmq -m '${QMGR}' -o nativeha -x" 2>&1)"
 echo "$NHA_OUT"
 
 if ! echo "$NHA_OUT" | grep -q "QUORUM(3/3)"; then
@@ -104,16 +117,16 @@ if ! echo "$NHA_OUT" | grep -q "INSYNC(yes)"; then
 fi
 
 echo ""
-echo "=== Deployed Application Objects on ${QMGR} (replicated to all 3 nodes) ==="
-OBJ_OUT="$(ssh "${SSH_OPTS[@]}" "${MQ_USER}@${ACTIVE_HOST}" "printf \"DIS QLOCAL(*) CURDEPTH MAXDEPTH DEFPSIST BOQNAME DESCR\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | sudo -n -u mqm /opt/mqm/bin/runmqsc '${QMGR}' | awk '/^AMQ8409I:/{blk=\$0; next} blk!=\"\"{blk=blk\"\n\"\$0; if(/MAXDEPTH\(/){if(blk !~ /QUEUE\((SYSTEM\.|AMQ\.)/) print blk; blk=\"\"}; next} /CHANNEL\(ISHANTI\./{print}'" 2>&1)"
+echo "=== Deployed Application Objects on ${QMGR} (Active: ${ACTIVE_NODE}, replicated to all 3 nodes) ==="
+OBJ_CMD="printf \"DIS QLOCAL(*) CURDEPTH MAXDEPTH DEFPSIST BOQNAME DESCR\nDIS CHANNEL('ISHANTI.*') CHLTYPE\n\" | /opt/mqm/bin/runmqsc '${QMGR}' | awk '/^AMQ8409I:/{blk=\$0; next} blk!=\"\"{blk=blk\"\n\"\$0; if(/MAXDEPTH\(/){if(blk !~ /QUEUE\((SYSTEM\.|AMQ\.)/) print blk; blk=\"\"}; next} /CHANNEL\(ISHANTI\./{print}'"
+OBJ_OUT="$(run_on_node "$ACTIVE_NODE" "$OBJ_CMD" 2>&1)"
 echo "$OBJ_OUT"
 
-# Append structured summary when running inside GitHub Actions
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {
     echo "## Native HA Deployment Summary (\`${QMGR}\`)"
     echo ""
-    echo "- **Target Active Host:** \`${ACTIVE_HOST}\`"
+    echo "- **Target Active Node:** \`${ACTIVE_NODE}\` (discovered across \`${CLUSTER_NODES}\`)"
     echo "- **MQSC Files Applied:** \`${MQSC_FILES[*]}\`"
     echo "- **Dry Run:** \`${DRY_RUN}\`"
     echo "- **Quorum Gate:** Passed (\`QUORUM(3/3)\`, \`INSYNC(yes)\`)"
@@ -130,4 +143,4 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-echo "Done: ${QMGR} updated and verified healthy across all 3 Native HA instances."
+echo "Done: ${QMGR} updated on '${ACTIVE_NODE}' and verified healthy across all 3 Native HA instances."

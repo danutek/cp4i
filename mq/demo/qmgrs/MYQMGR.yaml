@@ -1,0 +1,36 @@
+# =============================================================================
+# Declarative IBM MQ Native HA Queue Manager Specification (Baseline: MYQMGR)
+# Declaring existing MYQMGR ensures PR CI prevents port collisions (1414/9414).
+# =============================================================================
+name: MYQMGR
+description: Ishanti baseline Native HA queue manager
+listenerPort: 1414
+replicationPort: 9414
+log:
+  filePages: 8192
+  primaryFiles: 10
+  secondaryFiles: 10
+tls:
+  cipherSpec: ANY_TLS12_OR_HIGHER
+  certificateLabel: nha-qm-replication
+instances:
+  - name: alpha
+    host: kc1
+  - name: beta
+    host: tejas1
+  - name: gamma
+    host: tejas2
+queues:
+  - name: ISHANTI.DEMO.DLQ
+    description: Ishanti Native HA demo dead-letter queue - managed via GitOps
+    maxDepth: 50000
+  - name: ISHANTI.DEMO.IN
+    description: Ishanti Native HA demo inbound queue - managed via GitOps
+    maxDepth: 50000
+    backoutQueue: ISHANTI.DEMO.DLQ
+  - name: ISHANTI.DEMO.OUT
+    description: Ishanti Native HA demo outbound queue - managed via GitOps
+    maxDepth: 50000
+channels:
+  - name: ISHANTI.APP.SVRCONN
+    description: Ishanti Native HA demo application channel

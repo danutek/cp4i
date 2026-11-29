@@ -1,0 +1,98 @@
+name: MQ Native HA Queue Manager IaC
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mq/demo/qmgrs/**"
+      - "mq/demo/scripts/validate-qmgr.sh"
+      - "mq/demo/scripts/provision-qmgr.sh"
+      - ".github/workflows/mq-nativeha-qmgr-iac.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mq/demo/qmgrs/**"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Plan and validate without creating or starting queue managers"
+        required: false
+        default: false
+        type: boolean
+      target_qmgr:
+        description: "Optional single queue manager name (blank reconciles all mq/demo/qmgrs/*.yaml)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-qmgr-specs:
+    name: Validate Native HA QM Specs & Port Allocation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate declarative QM YAML specs, TLS policy, and port collisions
+        run: |
+          chmod +x mq/demo/scripts/validate-qmgr.sh
+          ./mq/demo/scripts/validate-qmgr.sh
+
+      - name: Write validation summary
+        run: |
+          {
+            echo "## Native HA Queue Manager IaC Validation"
+            echo ""
+            echo "- **Scope:** \`mq/demo/qmgrs/*.yaml\`"
+            echo "- **Checks:** MQ naming rules, 3-node topology, cross-QM client/replication port collisions, TLS CipherSpec enforcement"
+            echo "- **Result:** Passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  provision-nativeha-qmgrs:
+    name: Reconcile 3-Node Native HA Queue Managers
+    needs: validate-qmgr-specs
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: mq-nativeha-qmgr-iac
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required secrets are configured
+        env:
+          HAS_KEY: ${{ secrets.MQ_SSH_KEY != '' }}
+          HAS_HOST: ${{ secrets.MQ_HOST != '' }}
+        run: |
+          if [[ "$HAS_KEY" != "true" || "$HAS_HOST" != "true" ]]; then
+            echo "ERROR: Required GitHub Secrets (MQ_SSH_KEY and MQ_HOST) are not configured." >&2
+            exit 1
+          fi
+
+      - name: Configure ephemeral SSH key
+        env:
+          MQ_SSH_KEY: ${{ secrets.MQ_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$MQ_SSH_KEY" > ~/.ssh/mq_deploy_key
+          chmod 600 ~/.ssh/mq_deploy_key
+
+      - name: Provision and verify 3-node Native HA queue managers
+        env:
+          MQ_HOST: ${{ secrets.MQ_HOST }}
+          MQ_USER: ${{ secrets.MQ_USER || 'danutek' }}
+          SSH_KEY_FILE: ~/.ssh/mq_deploy_key
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          TARGET_QMGR: ${{ inputs.target_qmgr || '' }}
+        run: |
+          chmod +x mq/demo/scripts/provision-qmgr.sh
+          ./mq/demo/scripts/provision-qmgr.sh
+
+      - name: Clean up ephemeral SSH key
+        if: always()
+        run: rm -f ~/.ssh/mq_deploy_key

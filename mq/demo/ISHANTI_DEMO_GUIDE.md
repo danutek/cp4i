@@ -38,7 +38,7 @@ Have these browser tabs open:
 2. GitHub Actions tab: `https://github.com/danutek/cp4i/actions`
 3. **IBM Bob** open in the `cp4i` workspace (auto-loads `.bob/rules/01-mq-demo-guardrails.md` and `.bob/skills/mq-nativeha-demo/SKILL.md`)
 
-> **Order Tip:** Keep `alpha` (`kc1`) as `Active` through **Acts 1, 2, and 4** so GitHub Actions deploys smoothly against `169.48.154.115`, then run the **live failover** at the end of Act 4 (or anytime if you add `tejas1`/`tejas2` SSH access to `MQ_HOSTS`).
+> **3-Node Failover Resilience:** Because `kc1` reaches `tejas1` and `tejas2` via passwordless `mqm` SSH, both `apply-mqsc.sh` and `demo-ops.sh` automatically discover whichever node holds `ROLE(Active)` — so you can run live failover (`demo-ops.sh failover MYQMGR --confirm`) and failback (`demo-ops.sh failback MYQMGR`) at any point in the demo, AND declaratively provision brand-new 3-node Native HA queue managers via `mq/demo/qmgrs/*.yaml` + `.github/workflows/mq-nativeha-qmgr-iac.yml`.
 
 ---
 

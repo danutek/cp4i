@@ -14,6 +14,7 @@ These rules apply automatically whenever working on the `mq/demo/` estate or ans
 
 ## 3. MQSC & Tooling Rules
 - Put new demo queues in individual files under `mq/demo/queues/<name>.mqsc` (not inside `mq/demo/myqmgr.mqsc`) so parallel PRs never have merge conflicts.
+- Put new 3-node Native HA queue manager specs in `mq/demo/qmgrs/<QMGR>.yaml` and validate with `./mq/demo/scripts/validate-qmgr.sh` before opening a PR (prevents cross-QM port collisions and enforces TLS).
 - Every `DEFINE QLOCAL` must include `DEFPSIST(YES)` and `REPLACE`, and pass `./mq/demo/scripts/validate-mqsc.sh` before committing.
 - Never use leading wildcards in MQSC (`DIS QLOCAL('*.FOO')` fails with `AMQ8424E`); use `./mq/demo/scripts/demo-ops.sh verify-queues`.
 - Prefer `./mq/demo/scripts/demo-ops.sh` for status, queue verification, message put/get, failover, and reset.

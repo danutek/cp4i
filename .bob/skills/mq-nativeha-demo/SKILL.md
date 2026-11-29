@@ -27,10 +27,11 @@ Use this skill to execute the live **Ishanti IBM MQ Operations Evolution** demo 
   * Demo runbook: `mq/demo/ISHANTI_DEMO_GUIDE.md`
   * Base declarative MQSC: `mq/demo/myqmgr.mqsc`
   * Modular per-queue MQSC folder: `mq/demo/queues/*.mqsc`
-  * Policy & syntax validator: `mq/demo/scripts/validate-mqsc.sh`
-  * Active-node deployer: `mq/demo/scripts/apply-mqsc.sh`
-  * Operator CLI: `mq/demo/scripts/demo-ops.sh`
-  * CI/CD workflow: `.github/workflows/mq-nativeha-demo.yml`
+  * Declarative 3-node Native HA QM specs (IaC): `mq/demo/qmgrs/*.yaml`
+  * Policy & syntax validators: `mq/demo/scripts/validate-mqsc.sh`, `mq/demo/scripts/validate-qmgr.sh`
+  * 3-node deployers: `mq/demo/scripts/apply-mqsc.sh`, `mq/demo/scripts/provision-qmgr.sh`
+  * Operator CLI (3-node aware): `mq/demo/scripts/demo-ops.sh`
+  * CI/CD workflows: `.github/workflows/mq-nativeha-demo.yml`, `.github/workflows/mq-nativeha-qmgr-iac.yml`
   * Kubernetes / OpenShift GitOps reference: `mq/k8s/README.md`, `mq/ocp/README.md`
   * Production AI MCP server reference: `mq/mq_mcp/README.md`
 
@@ -179,13 +180,31 @@ SSH is used **only** for:
 ./mq/demo/scripts/demo-ops.sh get-test ISHANTI.DEMO.IN
 ```
 
-### Live Native HA Failover (Save for End of Demo!)
-> **Important Operational Warning:** Currently SSH is configured to `kc1` (`169.48.154.115`) only. Stopping `mqmonitor@MYQMGR.service` on `kc1` fails over `Active` to `tejas1` or `tejas2`, and `kc1` (`alpha`) rejoins as `Replica`. Any subsequent `kc1`-only GitHub Actions deploy requires `Active` to be on `kc1` (unless `tejas1`/`tejas2` SSH hosts are added to `MQ_HOSTS`). **Always run failover AFTER all GitHub Actions PR deploys are finished**, and confirm with the presenter first.
+### Live Native HA Failover & Failback (Works Anytime!)
+Because `kc1` hops to `tejas1` and `tejas2` via passwordless `mqm` SSH, both `apply-mqsc.sh` and `demo-ops.sh` automatically discover whichever of the 3 nodes holds `ROLE(Active)` — even after failover!
 
 ```bash
 ./mq/demo/scripts/demo-ops.sh put-test ISHANTI.DEMO.IN
-./mq/demo/scripts/demo-ops.sh failover --confirm
+./mq/demo/scripts/demo-ops.sh failover MYQMGR --confirm
+# Move Active cleanly back to kc1 anytime:
+./mq/demo/scripts/demo-ops.sh failback MYQMGR
 ```
+
+---
+
+## Workflow 6: Declaratively Provision a Brand-New 3-Node Native HA Queue Manager (IaC)
+
+**Trigger examples:** *"Create a new Native HA queue manager named `ISHANTI3` on port 1416 via GitOps PR."*
+
+1. Inspect `mq/demo/qmgrs/*.yaml` to choose unused `listenerPort` (e.g., `1416`) and `replicationPort` (e.g., `9416`).
+2. Create a feature branch (`git checkout -b demo/add-qmgr-<name> main`) and add `mq/demo/qmgrs/<QMGR>.yaml` modeled on `mq/demo/qmgrs/ISHANTI2.yaml` (`tls.cipherSpec: ANY_TLS12_OR_HIGHER`, 3 instances `alpha/kc1`, `beta/tejas1`, `gamma/tejas2`, baseline queues & channel).
+3. Run `./mq/demo/scripts/validate-qmgr.sh` locally (verifies MQ naming, 3-node topology, TLS policy, and zero cross-QM port collisions).
+4. Commit, push, open a GitHub PR via `gh pr create`, wait for the green `Validate Native HA QM Specs & Port Allocation` check, and **STOP at the human approval gate**.
+5. After merge, watch `.github/workflows/mq-nativeha-qmgr-iac.yml` provision the QM across `kc1`, `tejas1`, and `tejas2` (`crtmqm -lr`, TLS keystore generation/distribution, `qm.ini`, `systemd` enable/start, `QUORUM(3/3)` wait, and baseline MQSC) and verify with `./mq/demo/scripts/demo-ops.sh status` and `verify-queues <QMGR>`.
+6. To tear down a demo QM later (refuses to touch `QM1` or `MYQMGR`):
+   ```bash
+   ./mq/demo/scripts/demo-ops.sh destroy-qmgr <QMGR> --confirm
+   ```
 
 ### Post-Demo Cleanup / Reset
 To restore the baseline between demos (when requested):
