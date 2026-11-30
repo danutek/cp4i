@@ -27,3 +27,6 @@ queues:
   - name: NEWTEST.Q
     description: Test queue on ISHANTI3 - provisioned via GitOps IaC
     maxDepth: 50000
+  - name: NEWTEST2.Q
+    description: Second test queue on ISHANTI3 - added via PR governance
+    maxDepth: 50000
