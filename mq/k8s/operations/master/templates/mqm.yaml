@@ -2,18 +2,22 @@
 {{- $region := required "global.region is required" .Values.global.region -}}
 {{- $repoUrl := required "global.repoUrl is required" .Values.global.repoUrl -}}
 {{- $targetRevision := required "global.targetRevision is required" .Values.global.targetRevision -}}
+{{- $argocdNs := default "argocd" .Values.global.argocdNamespace -}}
+{{- $repoRoot := trimSuffix "/" (default "" .Values.global.repoRoot) -}}
+{{- $workloadsGlob := ternary (printf "%s/workloads/mqm/*/overlays/%s/%s" $repoRoot $env $region) (printf "workloads/mqm/*/overlays/%s/%s" $env $region) (ne $repoRoot "") -}}
+{{- $qmSegIdx := ternary (add 2 (len (splitList "/" $repoRoot))) 2 (ne $repoRoot "") -}}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: mqm
-  namespace: argocd
+  namespace: {{ $argocdNs }}
   annotations:
     argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   description: IBM MQ workloads
   sourceRepos:
-    - https://github.com/iic/iic-mqm-infrastructure
+    - {{ $repoUrl }}
   destinations:
     - server: https://kubernetes.default.svc
       namespace: mq-*
@@ -37,7 +41,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: mqm
-  namespace: argocd
+  namespace: {{ $argocdNs }}
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
@@ -49,11 +53,11 @@ spec:
         repoURL: {{ $repoUrl }}
         revision: {{ $targetRevision }}
         directories:
-          - path: workloads/mqm/*/overlays/{{ $env }}/{{ $region }}
+          - path: {{ $workloadsGlob }}
   template:
     # No resources-finalizer: deleting the Application must not cascade into workload resources (PVCs)
     metadata:
-      name: '{{ `{{ index .path.segments 2 }}` }}'
+      name: '{{ printf "{{ index .path.segments %d }}" $qmSegIdx }}'
       labels:
         environment: {{ $env }}
         region: {{ $region }}

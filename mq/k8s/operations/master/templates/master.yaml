@@ -1,8 +1,11 @@
+{{- $argocdNs := default "argocd" .Values.global.argocdNamespace -}}
+{{- $repoRoot := trimSuffix "/" (default "" .Values.global.repoRoot) -}}
+{{- $masterPath := ternary (printf "%s/operations/master" $repoRoot) "operations/master" (ne $repoRoot "") -}}
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: devops
-  namespace: argocd
+  namespace: {{ $argocdNs }}
 spec:
   description: ArgoCD bootstrap and cluster tooling
   sourceRepos:
@@ -19,19 +22,19 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: master
-  namespace: argocd
+  namespace: {{ $argocdNs }}
 spec:
   project: devops
   source:
     repoURL: {{ required "global.repoUrl is required" .Values.global.repoUrl }}
     targetRevision: {{ required "global.targetRevision is required" .Values.global.targetRevision }}
-    path: operations/master
+    path: {{ $masterPath }}
     helm:
       valueFiles:
         - values.{{ required "global.environment is required" .Values.global.environment }}.{{ required "global.region is required" .Values.global.region }}.yaml
   destination:
     server: https://kubernetes.default.svc
-    namespace: argocd
+    namespace: {{ $argocdNs }}
   syncPolicy:
     automated:
       prune: true

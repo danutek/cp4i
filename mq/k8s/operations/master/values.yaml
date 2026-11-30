@@ -4,6 +4,8 @@ global:
   region: ""
   repoUrl: ""
   targetRevision: ""
+  repoRoot: ""
+  argocdNamespace: argocd
 
 mqm:
   adminExtraActions: []
