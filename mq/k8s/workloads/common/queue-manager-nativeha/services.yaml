@@ -18,7 +18,6 @@ metadata:
     app.kubernetes.io/component: client
   annotations:
     service.kubernetes.io/ibm-load-balancer-cloud-provider-ip-type: "private"
-    service.kubernetes.io/ibm-load-balancer-cloud-provider-enable-features: "nlb"
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local
