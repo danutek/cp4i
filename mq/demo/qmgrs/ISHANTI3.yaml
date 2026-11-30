@@ -24,3 +24,6 @@ queues:
   - name: ISHANTI3.ORDERS.IN
     description: Ishanti3 orders inbound queue - provisioned via GitOps IaC
     maxDepth: 50000
+  - name: NEWTEST.Q
+    description: Test queue on ISHANTI3 - provisioned via GitOps IaC
+    maxDepth: 50000
