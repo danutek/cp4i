@@ -1,6 +1,6 @@
 # Native HA sizing profile for TEST (estimated defaults; override per QM overlay if needed).
 # Per pod (x3 replicas): CPU 500m req / 1 lim, Memory 1Gi req / 2Gi lim,
-# Disk qm=5Gi / data=20Gi / log=10Gi (35Gi per pod, 105Gi total per QM).
+# Disk qm=10Gi / data=20Gi / log=10Gi (40Gi per pod, 120Gi total per QM; 10Gi IBM Cloud VPC min).
 # License: IBM MQ Advanced for Non-Production Environment (inherited from common base).
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
@@ -24,7 +24,7 @@ patches:
         value: "2Gi"
       - op: replace
         path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
-        value: "5Gi"
+        value: "10Gi"
       - op: replace
         path: /spec/volumeClaimTemplates/1/spec/resources/requests/storage
         value: "20Gi"

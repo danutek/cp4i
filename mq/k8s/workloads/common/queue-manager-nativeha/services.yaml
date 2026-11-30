@@ -5,11 +5,10 @@ metadata:
 imagePullSecrets:
   - name: ibm-entitlement-key   # TBD: remove if images come from IIC's ACR without an entitlement key
 ---
-# Client access to the Native HA queue manager through an Azure Standard Internal Load Balancer
-# (ADR-002 Option 1). Selects all 3 pods, but only the active pod passes chkmqready, so
+# Client access to the Native HA queue manager through an IBM Cloud VPC Private NLB
+# on ROKS. Selects all 3 pods, but only the active pod passes chkmqready, so
 # externalTrafficPolicy: Local routes traffic exclusively to the active pod's node while
 # preserving client source IP for CHLAUTH rules.
-# Each queue manager's overlay sets the dedicated static private IP annotation.
 apiVersion: v1
 kind: Service
 metadata:
@@ -18,9 +17,8 @@ metadata:
     app.kubernetes.io/name: ibm-mq
     app.kubernetes.io/component: client
   annotations:
-    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
-    service.beta.kubernetes.io/azure-load-balancer-ipv4: 0.0.0.0   # set in the overlay
-    service.beta.kubernetes.io/azure-load-balancer-tcp-idle-timeout: "30"
+    service.kubernetes.io/ibm-load-balancer-cloud-provider-ip-type: "private"
+    service.kubernetes.io/ibm-load-balancer-cloud-provider-enable-features: "nlb"
 spec:
   type: LoadBalancer
   externalTrafficPolicy: Local

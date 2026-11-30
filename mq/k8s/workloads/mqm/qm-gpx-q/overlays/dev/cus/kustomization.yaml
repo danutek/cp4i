@@ -16,13 +16,3 @@ labels:
       environment: dev
       region: cus
 
-patches:
-  # Option 1: Dedicated static private IP on Azure Internal Load Balancer.
-  # Exposes MQ listener on port 1414 and web console on port 9443.
-  - target:
-      kind: Service
-      name: ibm-mq
-    patch: |-
-      - op: replace
-        path: /metadata/annotations/service.beta.kubernetes.io~1azure-load-balancer-ipv4
-        value: "10.208.130.28"

@@ -1,8 +1,10 @@
 global:
   environment: prod
   region: cus
-  repoUrl: https://github.com/iic/iic-mqm-infrastructure
+  repoUrl: git@github.com:danutek/cp4i.git
   targetRevision: main
+  repoRoot: mq/k8s
+  argocdNamespace: openshift-gitops
 
 mqm:
   # Read-only by default in prod; add [sync] only if MQ admins execute controlled prod syncs.

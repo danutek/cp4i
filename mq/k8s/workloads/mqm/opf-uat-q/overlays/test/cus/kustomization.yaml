@@ -18,14 +18,3 @@ labels:
       environment: test
       region: cus
 
-patches:
-  # Option 1: Dedicated static private IP on Azure Internal Load Balancer.
-  # TBD: Replace placeholder 10.208.131.x IP with the allocated test/cus VNet ILB IP.
-  # Exposes MQ listener on port 1414 and web console on port 9443.
-  - target:
-      kind: Service
-      name: ibm-mq
-    patch: |-
-      - op: replace
-        path: /metadata/annotations/service.beta.kubernetes.io~1azure-load-balancer-ipv4
-        value: "10.208.131.27"

@@ -1,8 +1,10 @@
 global:
   environment: qa
   region: cus
-  repoUrl: https://github.com/iic/iic-mqm-infrastructure
+  repoUrl: git@github.com:danutek/cp4i.git
   targetRevision: main
+  repoRoot: mq/k8s
+  argocdNamespace: openshift-gitops
 
 mqm:
   # Manual sync in Argo CD; MQ admins may trigger syncs in qa.

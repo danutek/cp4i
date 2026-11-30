@@ -47,7 +47,8 @@ spec:
       imagePullSecrets:
         - name: ibm-entitlement-key
       securityContext:
-        fsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
       terminationGracePeriodSeconds: 30
       affinity:
         podAntiAffinity:
@@ -69,10 +70,6 @@ spec:
                   - key: kubernetes.io/os
                     operator: In
                     values: ["linux"]
-                  # MQ node pool (REQ-INF-002)
-                  - key: workload
-                    operator: In
-                    values: ["ibm-mq"]
       tolerations:
         - key: workload
           operator: Equal
@@ -188,22 +185,22 @@ spec:
               cpu: "1"
               memory: 2Gi
   # One set of three volumes per pod. MQ replicates recovery logs between them.
-  # Storage class: managed-csi-premium-cmk (Azure CSI Premium SSD with Customer-Managed Keys).
+  # Storage class: ibmc-vpc-block-metro-10iops-tier (IBM Cloud VPC Block CSI, WaitForFirstConsumer for 3-AZ ROKS, 10Gi min).
   # Default sizes below; overridden per environment by components/env-sizing/<env>.
   # Preserve order [0]=qm, [1]=data, [2]=log — env-sizing JSON patches target these indices.
   volumeClaimTemplates:
     - metadata:
         name: qm
       spec:
-        storageClassName: managed-csi-premium-cmk
+        storageClassName: ibmc-vpc-block-metro-10iops-tier
         accessModes: [ReadWriteOnce]
         resources:
           requests:
-            storage: 5Gi
+            storage: 10Gi
     - metadata:
         name: data
       spec:
-        storageClassName: managed-csi-premium-cmk
+        storageClassName: ibmc-vpc-block-metro-10iops-tier
         accessModes: [ReadWriteOnce]
         resources:
           requests:
@@ -211,7 +208,7 @@ spec:
     - metadata:
         name: log
       spec:
-        storageClassName: managed-csi-premium-cmk
+        storageClassName: ibmc-vpc-block-metro-10iops-tier
         accessModes: [ReadWriteOnce]
         resources:
           requests:
