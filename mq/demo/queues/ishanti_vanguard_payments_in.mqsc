@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition: ISHANTI.VANGUARD.PAYMENTS.IN
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('ISHANTI.VANGUARD.PAYMENTS.IN') +
+       DESCR('Ishanti Vanguard payments inbound queue - added via GitOps PR') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
