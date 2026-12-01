@@ -1,0 +1,12 @@
+* =============================================================================
+* Queue Definition: ISHANTI2.PAYMENTS.IN
+* Managed via GitHub Actions CI/CD (Ishanti Demo)
+* =============================================================================
+
+DEFINE QLOCAL('ISHANTI2.PAYMENTS.IN') +
+       DESCR('Ishanti2 payments inbound queue - added via AI + GitOps PR') +
+       DEFPSIST(YES) +
+       MAXDEPTH(50000) +
+       BOTHRESH(3) +
+       BOQNAME('ISHANTI.DEMO.DLQ') +
+       REPLACE
