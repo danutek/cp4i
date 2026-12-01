@@ -1,0 +1,33 @@
+# =============================================================================
+# Declarative IBM MQ Native HA Queue Manager Specification: VANG1
+# Provisioned automatically across kc1, tejas1, and tejas2 by GitHub Actions.
+# =============================================================================
+name: VANG1
+description: VANG1 Native HA queue manager provisioned declaratively via IaC
+listenerPort: 1415
+replicationPort: 9415
+log:
+  filePages: 4096
+  primaryFiles: 5
+  secondaryFiles: 5
+tls:
+  cipherSpec: ANY_TLS12_OR_HIGHER
+  certificateLabel: nha-qm-replication
+instances:
+  - name: alpha
+    host: kc1
+  - name: beta
+    host: tejas1
+  - name: gamma
+    host: tejas2
+queues:
+  - name: VANG1.DEMO.DLQ
+    description: VANG1 dead-letter queue - provisioned via GitHub Actions IaC
+    maxDepth: 50000
+  - name: VANG1.DEMO.IN
+    description: VANG1 inbound queue - provisioned via GitHub Actions IaC
+    maxDepth: 50000
+    backoutQueue: VANG1.DEMO.DLQ
+channels:
+  - name: VANG1.APP.SVRCONN
+    description: VANG1 application SVRCONN channel
