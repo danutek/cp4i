@@ -1,0 +1,53 @@
+# =============================================================================
+# Synthetic "Wells-Fargo-shaped" MQ estate for the AI Control Plane POC.
+# Every QM below is defined by a real MQSC file in estate/mqsc/ that can be
+# loaded with `runmqsc <QM> < file.mqsc` onto a real queue manager.
+# =============================================================================
+demo_clock: "2026-12-05T09:00:00Z"   # Fixed clock so telemetry stories are deterministic
+
+queue_managers:
+  LGCY.QM01:
+    short: L01
+    datacenter: LEGACY
+    role: "Wire front-end QM (WIRE app home)"
+    conname: "lgcy-mq01.wf.example(1414)"
+    mqsc: mqsc/LGCY.QM01.mqsc
+    prometheus: true
+    exporter_monitored_queues: ["WIRE.*", "PAY.*", "FRAUD.*", "FX.*", "ACH.*", "CARD.*", "LGCY.*", "SYSTEM.DEAD.LETTER.QUEUE"]
+    last_restart: "2026-08-01T02:00:00Z"
+  LGCY.QM02:
+    short: L02
+    datacenter: LEGACY
+    role: "Payments hub / relay + WFPAY full repository"
+    conname: "lgcy-mq02.wf.example(1414)"
+    mqsc: mqsc/LGCY.QM02.mqsc
+    prometheus: true
+    exporter_monitored_queues: ["*"]
+    last_restart: "2026-07-12T02:00:00Z"
+  LGCY.QM03:
+    short: L03
+    datacenter: LEGACY
+    role: "Core ledger QM (NOT yet on Prometheus - the ~5%)"
+    conname: "lgcy-mq03.wf.example(1414)"
+    mqsc: mqsc/LGCY.QM03.mqsc
+    prometheus: false
+    exporter_monitored_queues: []
+    last_restart: "2026-11-20T03:00:00Z"
+  LGCY.GW01:
+    short: G01
+    datacenter: LEGACY
+    role: "Cluster gateway / sanctions screening service + WFPAY full repository"
+    conname: "lgcy-gw01.wf.example(1414)"
+    mqsc: mqsc/LGCY.GW01.mqsc
+    prometheus: true
+    exporter_monitored_queues: ["*"]
+    last_restart: "2026-06-30T02:00:00Z"
+  NGDC.QM01:
+    short: N01
+    datacenter: NGDC
+    role: "NGDC target QM (Native HA) for wave W1"
+    conname: "ngdc-mq01.wf.example(1414)"
+    mqsc: mqsc/NGDC.QM01.mqsc
+    prometheus: true
+    exporter_monitored_queues: ["*"]
+    last_restart: "2026-11-01T02:00:00Z"

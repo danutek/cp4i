@@ -1,0 +1,116 @@
+* =============================================================================
+* LGCY.QM01 - Legacy wire front-end queue manager (home of the WIRE app)
+* Synthetic estate for the AI Control Plane POC. Loadable with runmqsc.
+* =============================================================================
+ALTER QMGR DESCR('Legacy wire front-end QM') DEADQ('SYSTEM.DEAD.LETTER.QUEUE') MONQ(MEDIUM) CHLAUTH(ENABLED)
+
+* ---------------------------------------------------------------------------
+* Flow A: outbound wire -> hub router (alias -> remote -> QM alias -> XMITQ)
+* ---------------------------------------------------------------------------
+DEFINE QALIAS('WIRE.PAYMENT.OUT') TARGET('PAY.OUTBOUND.STD') DEFPSIST(YES) +
+       DESCR('Wire initiation - app entry point') REPLACE
+DEFINE QREMOTE('PAY.OUTBOUND.STD') RNAME('PAY.ROUTER.IN') RQMNAME('PAYHUB') XMITQ(' ') +
+       DEFPSIST(YES) DESCR('Standard outbound payment route') REPLACE
+DEFINE QREMOTE('PAYHUB') RNAME(' ') RQMNAME('LGCY.QM02') XMITQ('LGCY.QM02.XMIT') +
+       DESCR('QM alias - logical payments hub') REPLACE
+DEFINE QLOCAL('LGCY.QM02.XMIT') USAGE(XMITQ) DEFPSIST(YES) MAXDEPTH(100000) +
+       TRIGGER TRIGTYPE(FIRST) INITQ('SYSTEM.CHANNEL.INITQ') TRIGDATA('QM01.TO.QM02') +
+       DESCR('XMITQ to LGCY.QM02 (shared)') REPLACE
+DEFINE CHANNEL('QM01.TO.QM02') CHLTYPE(SDR) TRPTYPE(TCP) CONNAME('lgcy-mq02.wf.example(1414)') +
+       XMITQ('LGCY.QM02.XMIT') SSLCIPH('TLS_AES_256_GCM_SHA384') BATCHSZ(100) +
+       DESCR('Sender to hub') REPLACE
+DEFINE CHANNEL('QM02.TO.QM01') CHLTYPE(RCVR) TRPTYPE(TCP) SSLCIPH('TLS_AES_256_GCM_SHA384') +
+       DESCR('Receiver from hub') REPLACE
+
+* Multi-hop QM alias: anything for LGCY.QM03 goes via the hub
+DEFINE QREMOTE('LGCY.QM03') RNAME(' ') RQMNAME('LGCY.QM03') XMITQ('LGCY.QM02.XMIT') +
+       DESCR('QM alias - route to core ledger via hub') REPLACE
+DEFINE QREMOTE('TREAS.CUTOFF.QUERY') RNAME('TREASURY.CUTOFF.SVC') RQMNAME('LGCY.QM03') XMITQ(' ') +
+       DEFPSIST(YES) DESCR('Treasury cut-off time lookup') REPLACE
+
+* ---------------------------------------------------------------------------
+* Flow B: confirmations come back via a reply-to queue alias
+* ---------------------------------------------------------------------------
+DEFINE QLOCAL('WIRE.CONFIRM.IN') DEFPSIST(NO) MAXDEPTH(50000) +
+       DESCR('Wire confirmations from ledger') REPLACE
+DEFINE QREMOTE('RTQA.PAYCONF') RNAME('WIRE.CONFIRM.IN') RQMNAME('LGCY.QM01') XMITQ(' ') +
+       DESCR('Reply-to queue alias for payment confirmations') REPLACE
+
+* ---------------------------------------------------------------------------
+* Flow C: sanctions screening through cluster WFPAY
+* ---------------------------------------------------------------------------
+DEFINE QALIAS('WIRE.SCREEN') TARGET('SANCTIONS.SCREEN.REQ') DEFPSIST(YES) +
+       DESCR('Sanctions screening request') REPLACE
+DEFINE QLOCAL('WIRE.SCREEN.RESP') CLUSTER('WFPAY') DEFPSIST(YES) MAXDEPTH(50000) +
+       DESCR('Sanctions screening responses (clustered)') REPLACE
+DEFINE CHANNEL('TO.LGCY.QM01') CHLTYPE(CLUSRCVR) TRPTYPE(TCP) CLUSTER('WFPAY') +
+       CONNAME('lgcy-mq01.wf.example(1414)') SSLCIPH('TLS_AES_256_GCM_SHA384') REPLACE
+DEFINE CHANNEL('TO.LGCY.QM02') CHLTYPE(CLUSSDR) TRPTYPE(TCP) CLUSTER('WFPAY') +
+       CONNAME('lgcy-mq02.wf.example(1414)') SSLCIPH('TLS_AES_256_GCM_SHA384') REPLACE
+
+* ---------------------------------------------------------------------------
+* Flow D: quarter-end reconciliation (triggered)
+* ---------------------------------------------------------------------------
+DEFINE QLOCAL('RECON.INITQ') DEFPSIST(YES) DESCR('Initiation queue for recon trigger monitor') REPLACE
+DEFINE PROCESS('RECON.PROC') APPLTYPE(UNIX) APPLICID('/opt/wire/bin/quarter_end_recon.sh') +
+       DESCR('Quarter-end wire reconciliation') REPLACE
+DEFINE QLOCAL('WIRE.BATCH.RECON') DEFPSIST(YES) MAXDEPTH(20000) +
+       TRIGGER TRIGTYPE(FIRST) PROCESS('RECON.PROC') INITQ('RECON.INITQ') +
+       DESCR('Quarter-end reconciliation batch') REPLACE
+
+* ---------------------------------------------------------------------------
+* Flow E: inbound wires from SWIFT gateway (via hub) with backout handling
+* ---------------------------------------------------------------------------
+DEFINE QLOCAL('WIRE.INBOUND.BOQ') DEFPSIST(YES) MAXDEPTH(100000) DESCR('Inbound wire backout') REPLACE
+DEFINE QLOCAL('WIRE.INBOUND') DEFPSIST(YES) MAXDEPTH(200000) BOQNAME('WIRE.INBOUND.BOQ') BOTHRESH(3) +
+       HARDENBO QDEPTHHI(70) QDPHIEV(ENABLED) DEFPRTY(4) +
+       DESCR('Inbound wires from SWIFT gateway') REPLACE
+
+* ---------------------------------------------------------------------------
+* Flow F: wire status events published to a topic, consumed by Fraud
+* ---------------------------------------------------------------------------
+DEFINE TOPIC('PAY.EVENTS.WIRE') TOPICSTR('payments/wire/status') DESCR('Wire status events') REPLACE
+DEFINE QALIAS('WIRE.STATUS.EVT') TARGET('PAY.EVENTS.WIRE') TARGTYPE(TOPIC) DESCR('Publish wire status') REPLACE
+DEFINE QLOCAL('FRAUD.WIRE.EVENTS') DEFPSIST(YES) MAXDEPTH(100000) DESCR('Fraud analytics feed (owner FRAUD)') REPLACE
+DEFINE SUB('FRAUD.WIRE.STATUS') TOPICSTR('payments/wire/status') DEST('FRAUD.WIRE.EVENTS') REPLACE
+
+* ---------------------------------------------------------------------------
+* Misc WIRE objects (including planted defects)
+* ---------------------------------------------------------------------------
+DEFINE QLOCAL('PAY.REPAIR.QUEUE') DEFPSIST(YES) MAXDEPTH(10000) DESCR('Manual payment repair') REPLACE
+* DEFECT: target queue RISK.LIMITS.REQ does not exist on LGCY.QM03
+DEFINE QREMOTE('WIRE.LIMITS.CHECK') RNAME('RISK.LIMITS.REQ') RQMNAME('LGCY.QM03') XMITQ(' ') +
+       DEFPSIST(YES) DESCR('Credit limit check') REPLACE
+* DEFECT: XMITQ LGCY.QM02.AUDIT.XMIT does not exist
+DEFINE QREMOTE('WIRE.AUDIT.OUT') RNAME('AUDIT.WIRE.IN') RQMNAME('LGCY.QM02') XMITQ('LGCY.QM02.AUDIT.XMIT') +
+       DEFPSIST(YES) DESCR('Wire audit trail') REPLACE
+* DEFECT: alias target WIRE.OLD.FEED does not exist anywhere
+DEFINE QALIAS('WIRE.LEGACY.FEED') TARGET('WIRE.OLD.FEED') DESCR('Legacy feed (retired?)') REPLACE
+
+* ---------------------------------------------------------------------------
+* Client access + security
+* ---------------------------------------------------------------------------
+DEFINE CHANNEL('WIRE.SVRCONN') CHLTYPE(SVRCONN) TRPTYPE(TCP) SSLCIPH('TLS_AES_256_GCM_SHA384') +
+       SSLCAUTH(REQUIRED) MCAUSER('nobody') MAXINST(200) MAXINSTC(20) SHARECNV(1) +
+       DESCR('WIRE application client channel') REPLACE
+SET CHLAUTH('WIRE.SVRCONN') TYPE(ADDRESSMAP) ADDRESS('10.20.30.*') USERSRC(MAP) MCAUSER('wireapp') +
+       DESCR('WIRE app servers') ACTION(REPLACE)
+SET AUTHREC OBJTYPE(QMGR) PRINCIPAL('wireapp') AUTHADD(CONNECT,INQ)
+SET AUTHREC PROFILE('WIRE.**') OBJTYPE(QUEUE) PRINCIPAL('wireapp') AUTHADD(PUT,GET,INQ,BROWSE)
+SET AUTHREC PROFILE('PAY.REPAIR.**') OBJTYPE(QUEUE) PRINCIPAL('wireapp') AUTHADD(GET,BROWSE,INQ)
+SET AUTHREC PROFILE('PAY.EVENTS.WIRE') OBJTYPE(TOPIC) PRINCIPAL('wireapp') AUTHADD(PUB)
+SET AUTHREC PROFILE('TREAS.**') OBJTYPE(QUEUE) GROUP('paysvc') AUTHADD(PUT,INQ)
+
+* ---------------------------------------------------------------------------
+* Other applications on this QM (noise / precision test)
+* ---------------------------------------------------------------------------
+* FXRATE app shares the XMITQ to the hub
+DEFINE QREMOTE('FX.RATE.PUB') RNAME('FX.RATES') RQMNAME('LGCY.QM02') XMITQ('LGCY.QM02.XMIT') +
+       DEFPSIST(YES) DESCR('FX rate publication (owner FXRATE)') REPLACE
+DEFINE QLOCAL('ACH.BATCH.IN') DEFPSIST(YES) MAXDEPTH(500000) DESCR('ACH batch intake') REPLACE
+DEFINE QLOCAL('ACH.BATCH.ERR') DEFPSIST(YES) DESCR('ACH errors') REPLACE
+DEFINE QLOCAL('CARD.AUTH.REQ') DEFPSIST(YES) MAXDEPTH(80000) DESCR('Card authorisations') REPLACE
+DEFINE QLOCAL('CARD.AUTH.RESP') DEFPSIST(YES) MAXDEPTH(80000) DESCR('Card auth responses') REPLACE
+DEFINE CHANNEL('CARD.SVRCONN') CHLTYPE(SVRCONN) TRPTYPE(TCP) SSLCIPH('TLS_AES_256_GCM_SHA384') MCAUSER('nobody') REPLACE
+SET AUTHREC PROFILE('CARD.**') OBJTYPE(QUEUE) PRINCIPAL('cardapp') AUTHADD(PUT,GET,INQ)
+SET AUTHREC PROFILE('FX.**') OBJTYPE(QUEUE) PRINCIPAL('fxapp') AUTHADD(PUT,INQ)

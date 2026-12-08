@@ -1,0 +1,22 @@
+# =============================================================================
+# Application registry. In production these facts come from IR360 ownership
+# metadata + the CMDB; here they are explicit so the demo is reproducible.
+# Each field is a discovery SEED SOURCE - the point is to never rely on naming alone.
+# =============================================================================
+applications:
+  WIRE:
+    description: "Wire payments (fictional)"
+    home_qmgrs: [LGCY.QM01]
+    name_patterns: ["WIRE.*"]          # what the old 'flat search' used
+    principals: [wireapp]              # AUTHREC / connection USERID seeds
+    appltags: [wire-gateway, wire-router]
+    client_channels: [WIRE.SVRCONN]
+  FXRATE:
+    home_qmgrs: [LGCY.QM01]
+    name_patterns: ["FX.*"]
+    principals: [fxapp]
+    appltags: [fx-publisher]
+    client_channels: []
+
+# Object names that are always platform-owned and never part of an app footprint
+system_object_patterns: ["SYSTEM.*", "AMQ.*"]

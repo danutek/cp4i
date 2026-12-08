@@ -1,0 +1,22 @@
+* =============================================================================
+* LGCY.QM03 - Legacy core ledger QM (not yet covered by Prometheus)
+* =============================================================================
+ALTER QMGR DESCR('Legacy core ledger QM') DEADQ('SYSTEM.DEAD.LETTER.QUEUE') MONQ(MEDIUM)
+
+DEFINE CHANNEL('QM02.TO.QM03') CHLTYPE(RCVR) TRPTYPE(TCP) SSLCIPH('TLS_AES_256_GCM_SHA384') REPLACE
+DEFINE QLOCAL('LGCY.QM02.XMIT') USAGE(XMITQ) DEFPSIST(YES) MAXDEPTH(100000) +
+       TRIGGER TRIGTYPE(FIRST) INITQ('SYSTEM.CHANNEL.INITQ') TRIGDATA('QM03.TO.QM02') REPLACE
+DEFINE CHANNEL('QM03.TO.QM02') CHLTYPE(SDR) TRPTYPE(TCP) CONNAME('lgcy-mq02.wf.example(1414)') +
+       XMITQ('LGCY.QM02.XMIT') SSLCIPH('TLS_AES_256_GCM_SHA384') REPLACE
+* QM alias - replies for LGCY.QM01 route back through the hub
+DEFINE QREMOTE('LGCY.QM01') RNAME(' ') RQMNAME('LGCY.QM01') XMITQ('LGCY.QM02.XMIT') +
+       DESCR('QM alias - return route to wire front-end via hub') REPLACE
+
+DEFINE QLOCAL('CORE.LEDGER.POST.BOQ') DEFPSIST(YES) MAXDEPTH(100000) MONQ(OFF) DESCR('Ledger posting backout') REPLACE
+DEFINE QLOCAL('CORE.LEDGER.POST') DEFPSIST(YES) MAXDEPTH(500000) BOQNAME('CORE.LEDGER.POST.BOQ') BOTHRESH(5) +
+       DESCR('Core ledger posting') REPLACE
+DEFINE QLOCAL('TREASURY.CUTOFF.SVC') DEFPSIST(YES) DESCR('Treasury cut-off service') REPLACE
+
+* Other applications (noise)
+DEFINE QLOCAL('CORE.ACH.SETTLE') DEFPSIST(YES) DESCR('ACH settlement into core') REPLACE
+DEFINE QLOCAL('CORE.GL.EXTRACT') DEFPSIST(YES) DESCR('GL extract') REPLACE

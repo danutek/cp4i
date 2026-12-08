@@ -1,0 +1,110 @@
+# =============================================================================
+# Runtime facts for the simulated estate (things MQSC cannot express):
+#   - live connections / handles   (DIS CONN / DIS QSTATUS TYPE(HANDLE))
+#   - IR360 drift                  (what the inventory gets wrong)
+#   - traffic profiles             (drives simulated Prometheus + QSTATUS)
+#   - post-cutover behaviour       (Act 5)
+# =============================================================================
+
+connections:
+  LGCY.QM01:
+    - {conn: "C01A", appltag: "wire-gateway", channel: "WIRE.SVRCONN", conname: "10.20.30.11", userid: "wireapp",
+       handles: [{obj: WIRE.PAYMENT.OUT, open: OUTPUT}, {obj: WIRE.SCREEN, open: OUTPUT}, {obj: WIRE.SCREEN.RESP, open: INPUT},
+                 {obj: WIRE.CONFIRM.IN, open: INPUT}, {obj: WIRE.INBOUND, open: INPUT}, {obj: WIRE.STATUS.EVT, open: OUTPUT},
+                 {obj: TREAS.CUTOFF.QUERY, open: OUTPUT}]}
+    - {conn: "C01B", appltag: "wire-gateway", channel: "WIRE.SVRCONN", conname: "10.20.30.12", userid: "wireapp",
+       handles: [{obj: WIRE.PAYMENT.OUT, open: OUTPUT}, {obj: WIRE.SCREEN, open: OUTPUT}, {obj: WIRE.SCREEN.RESP, open: INPUT},
+                 {obj: WIRE.CONFIRM.IN, open: INPUT}, {obj: WIRE.INBOUND, open: INPUT}, {obj: TREAS.CUTOFF.QUERY, open: OUTPUT}]}
+    - {conn: "C01C", appltag: "runmqtrm", channel: "", conname: "", userid: "wireapp",
+       handles: [{obj: RECON.INITQ, open: INPUT}]}
+    - {conn: "C01D", appltag: "fraud-consumer", channel: "", conname: "", userid: "fraudapp",
+       handles: [{obj: FRAUD.WIRE.EVENTS, open: INPUT}]}
+    - {conn: "C01E", appltag: "fx-publisher", channel: "", conname: "", userid: "fxapp",
+       handles: [{obj: FX.RATE.PUB, open: OUTPUT}]}
+    - {conn: "C01F", appltag: "card-auth", channel: "CARD.SVRCONN", conname: "10.40.1.7", userid: "cardapp",
+       handles: [{obj: CARD.AUTH.REQ, open: INPUT}, {obj: CARD.AUTH.RESP, open: OUTPUT}]}
+  LGCY.QM02:
+    - {conn: "C02A", appltag: "wire-router", channel: "", conname: "", userid: "wireapp",
+       handles: [{obj: PAY.ROUTER.IN, open: INPUT}, {obj: LEDGER.POST.REQ, open: OUTPUT}]}
+    - {conn: "C02B", appltag: "swift-gateway", channel: "", conname: "", userid: "swiftgw",
+       handles: [{obj: SWIFT.INBOUND.WIRE, open: OUTPUT}, {obj: SWIFT.OUTBOUND, open: INPUT}]}
+    - {conn: "C02C", appltag: "audit-loader", channel: "", conname: "", userid: "auditapp",
+       handles: [{obj: AUDIT.WIRE.IN, open: INPUT}]}
+  LGCY.QM03:
+    - {conn: "C03A", appltag: "core-ledger", channel: "", conname: "", userid: "ledger",
+       handles: [{obj: CORE.LEDGER.POST, open: INPUT}]}
+    - {conn: "C03B", appltag: "treasury-svc", channel: "", conname: "", userid: "treasury",
+       handles: [{obj: TREASURY.CUTOFF.SVC, open: INPUT}]}
+  LGCY.GW01:
+    - {conn: "C04A", appltag: "sanctions-engine", channel: "", conname: "", userid: "sanctions",
+       handles: [{obj: SANCTIONS.SCREEN.REQ, open: INPUT}]}
+  NGDC.QM01: []
+
+ir360:
+  last_full_sync: "2026-12-05T08:45:00Z"
+  # Objects that exist on the QM but IR360 never picked up
+  missing:
+    - {qmgr: LGCY.QM01, name: PAY.OUTBOUND.STD}
+  # Objects IR360 still lists but that were deleted from the QM
+  stale:
+    - {qmgr: LGCY.QM01, objtype: QLOCAL, name: WIRE.TEMP.TEST, attrs: {DESCR: "Temporary test queue", MAXDEPTH: "5000"}}
+  # Attribute values IR360 has wrong
+  attr_drift:
+    - {qmgr: LGCY.QM01, name: WIRE.INBOUND, attrs: {MAXDEPTH: "5000"}}
+  # Ownership metadata IR360 holds (pattern -> owning app). First match wins.
+  ownership:
+    - {pattern: "WIRE.*", owner: WIRE}
+    - {pattern: "FX.*", owner: FXRATE}
+    - {pattern: "SWIFT.*", owner: SWIFTGW}
+    - {pattern: "FRAUD.*", owner: FRAUD}
+    - {pattern: "SANCTIONS.*", owner: SANCTIONS}
+    - {pattern: "CORE.*", owner: LEDGER}
+    - {pattern: "TREASURY.*", owner: TREASURY}
+    - {pattern: "CARD.*", owner: CARD}
+    - {pattern: "ACH.*", owner: ACH}
+    - {pattern: "AUDIT.*", owner: AUDIT}
+
+# Daily message (MQPUT) volumes. Profiles:
+#   business_days: N per weekday       daily: N every day
+#   quarter_end:   N on last calendar day of Mar/Jun/Sep/Dec only
+#   sporadic:      N every <every> days
+#   none:          no traffic
+traffic:
+  LGCY.QM01:
+    WIRE.INBOUND:          {profile: business_days, n: 42000}
+    WIRE.INBOUND.BOQ:      {profile: sporadic, n: 3, every: 9}
+    WIRE.CONFIRM.IN:       {profile: business_days, n: 38000}
+    WIRE.SCREEN.RESP:      {profile: business_days, n: 41000}
+    WIRE.BATCH.RECON:      {profile: quarter_end, n: 1200}
+    RECON.INITQ:           {profile: quarter_end, n: 1}
+    PAY.REPAIR.QUEUE:      {profile: sporadic, n: 2, every: 4}
+    FRAUD.WIRE.EVENTS:     {profile: business_days, n: 80000}
+    LGCY.QM02.XMIT:        {profile: business_days, n: 47000}
+    ACH.BATCH.IN:          {profile: business_days, n: 5000}
+    ACH.BATCH.ERR:         {profile: sporadic, n: 4, every: 6}
+    CARD.AUTH.REQ:         {profile: daily, n: 250000}
+    CARD.AUTH.RESP:        {profile: daily, n: 250000}
+    SYSTEM.DEAD.LETTER.QUEUE: {profile: none}
+  LGCY.QM02:
+    PAY.ROUTER.IN:         {profile: business_days, n: 40000}
+    LGCY.QM01:             {profile: business_days, n: 80000}
+    LGCY.QM03.XMIT:        {profile: business_days, n: 45000}
+    AUDIT.WIRE.IN:         {profile: none}
+    FX.RATES:              {profile: daily, n: 2880}
+    SWIFT.OUTBOUND:        {profile: business_days, n: 30000}
+    ACH.SETTLE.IN:         {profile: business_days, n: 5000}
+  LGCY.QM03:
+    CORE.LEDGER.POST:      {profile: business_days, n: 40000}
+    CORE.LEDGER.POST.BOQ:  {profile: sporadic, n: 1, every: 15}
+    TREASURY.CUTOFF.SVC:   {profile: business_days, n: 900}
+    LGCY.QM02.XMIT:        {profile: business_days, n: 39000}
+    CORE.ACH.SETTLE:       {profile: business_days, n: 5000}
+    CORE.GL.EXTRACT:       {profile: daily, n: 10}
+  LGCY.GW01:
+    SANCTIONS.SCREEN.REQ:  {profile: business_days, n: 120000}
+
+# Act 5: what happens after the change package is applied and traffic is switched
+cutover:
+  # Consumers that do NOT move at cutover (planted finding)
+  consumers_not_moved:
+    - {qmgr: NGDC.QM01, queue: FRAUD.WIRE.EVENTS, owner: FRAUD, note: "Fraud consumer still connected to LGCY.QM01"}

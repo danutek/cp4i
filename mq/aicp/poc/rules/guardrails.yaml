@@ -1,0 +1,50 @@
+# =============================================================================
+# Enterprise guardrails evaluated by validate_against_guardrails().
+# Severity BLOCKER prevents a change package from being generated.
+# =============================================================================
+version: 1
+rules:
+  - id: GR-001
+    severity: BLOCKER
+    title: "QLOCAL must be persistent by default on Native HA targets"
+    applies_to: [QLOCAL]
+    check: attr_equals
+    attr: DEFPSIST
+    value: "YES"
+    why: >-
+      Native HA only replicates persistent messages. A DEFPSIST(NO) queue silently
+      loses in-flight messages on failover - unacceptable for payment flows.
+  - id: GR-002
+    severity: BLOCKER
+    title: "MQ object name length limits"
+    check: name_length
+    limits: {QUEUE: 48, CHANNEL: 20, PROCESS: 48, TOPIC: 48, SUB: 10240}
+  - id: GR-003
+    severity: BLOCKER
+    title: "All message channels must use TLS 1.2+ CipherSpec"
+    applies_to: [SDR, RCVR, SVRCONN, CLUSSDR, CLUSRCVR]
+    check: attr_in
+    attr: SSLCIPH
+    allowed: [TLS_AES_256_GCM_SHA384, TLS_AES_128_GCM_SHA256, TLS_CHACHA20_POLY1305_SHA256, ANY_TLS12_OR_HIGHER, ANY_TLS13_OR_HIGHER, ECDHE_RSA_AES_256_GCM_SHA384]
+  - id: GR-004
+    severity: BLOCKER
+    title: "Client channels must not run as a privileged or blank MCAUSER and must have a CHLAUTH mapping"
+    applies_to: [SVRCONN]
+    check: svrconn_protected
+  - id: GR-005
+    severity: BLOCKER
+    title: "Referential integrity on target (BOQNAME, INITQ, PROCESS, XMITQ, TARGET resolve)"
+    check: references_resolve
+  - id: GR-006
+    severity: WARN
+    title: "Backout threshold set without backout queue (or vice versa)"
+    applies_to: [QLOCAL]
+    check: backout_pair
+  - id: GR-007
+    severity: BLOCKER
+    title: "No DELETE/CLEAR in forward change bundles (only in legacy stub with drain precondition)"
+    check: no_destructive_forward
+  - id: GR-008
+    severity: WARN
+    title: "Objects owned by another application need cross-team coordination"
+    check: foreign_owner

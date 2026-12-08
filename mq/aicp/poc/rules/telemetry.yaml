@@ -1,0 +1,20 @@
+# =============================================================================
+# Telemetry classification rules + Prometheus metric names (mq_prometheus exporter
+# from github.com/ibm-messaging/mq-metric-samples).
+# =============================================================================
+metrics:
+  puts: ibmmq_queue_mqput_mqput1_count
+  gets: ibmmq_queue_mqget_count
+  depth: ibmmq_queue_depth
+  input_handles: ibmmq_queue_input_handles
+
+classification:
+  recent_days: 7
+  active_min_day_ratio: 0.3       # traffic on >=30% of days in window AND traffic in last 7 days
+  # Wording is deliberate: we never call anything "DORMANT" (see review note #5)
+  labels:
+    ACTIVE: "Regular traffic in window"
+    INTERMITTENT: "Some traffic in window, irregular or not recent"
+    NO_OBSERVED_TRAFFIC: "Zero traffic observed in window - retirement CANDIDATE only, owner attestation required"
+    UNKNOWN: "No telemetry coverage - do not infer anything"
+  annual_warning_days: 400        # any window shorter than this cannot rule out annual flows

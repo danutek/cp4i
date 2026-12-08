@@ -1,0 +1,9 @@
+* =============================================================================
+* NGDC.QM01 - NGDC target queue manager (Native HA) - platform baseline only.
+* Application objects arrive exclusively via the governed change pipeline.
+* =============================================================================
+ALTER QMGR DESCR('NGDC wave W1 target (Native HA)') DEADQ('SYSTEM.DEAD.LETTER.QUEUE') MONQ(MEDIUM) CHLAUTH(ENABLED)
+
+DEFINE CHANNEL('PLATFORM.ADMIN.SVRCONN') CHLTYPE(SVRCONN) TRPTYPE(TCP) SSLCIPH('TLS_AES_256_GCM_SHA384') +
+       SSLCAUTH(REQUIRED) MCAUSER('nobody') DESCR('Platform admin access') REPLACE
+SET CHLAUTH('PLATFORM.ADMIN.SVRCONN') TYPE(SSLPEERMAP) SSLPEER('CN=ngdc-platform-admin') USERSRC(MAP) MCAUSER('mqplatadm') ACTION(REPLACE)

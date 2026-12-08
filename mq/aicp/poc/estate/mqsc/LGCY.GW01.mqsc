@@ -1,0 +1,13 @@
+* =============================================================================
+* LGCY.GW01 - Cluster gateway hosting the shared sanctions screening service
+* =============================================================================
+ALTER QMGR DESCR('Cluster gateway / sanctions') DEADQ('SYSTEM.DEAD.LETTER.QUEUE') REPOS('WFPAY') MONQ(MEDIUM)
+
+DEFINE CHANNEL('TO.LGCY.GW01') CHLTYPE(CLUSRCVR) TRPTYPE(TCP) CLUSTER('WFPAY') +
+       CONNAME('lgcy-gw01.wf.example(1414)') SSLCIPH('TLS_AES_256_GCM_SHA384') REPLACE
+DEFINE CHANNEL('TO.LGCY.QM02') CHLTYPE(CLUSSDR) TRPTYPE(TCP) CLUSTER('WFPAY') +
+       CONNAME('lgcy-mq02.wf.example(1414)') SSLCIPH('TLS_AES_256_GCM_SHA384') REPLACE
+
+DEFINE QLOCAL('SANCTIONS.SCREEN.REQ') CLUSTER('WFPAY') DEFPSIST(YES) MAXDEPTH(200000) +
+       DESCR('Shared sanctions screening service (owner SANCTIONS)') REPLACE
+DEFINE QLOCAL('SANCTIONS.ADMIN') DEFPSIST(YES) DESCR('Sanctions admin') REPLACE

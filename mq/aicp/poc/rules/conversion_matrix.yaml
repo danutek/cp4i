@@ -1,0 +1,39 @@
+# =============================================================================
+# Type-conversion matrix + target-platform mapping rules.
+# Executed deterministically by the MCP server (engines/transform.py).
+# The LLM never applies these by hand - it only explains the results.
+# =============================================================================
+version: 1
+
+# Attributes that are identity / not portable and are never emitted
+never_emit: [ALTDATE, ALTTIME, CRDATE, CRTIME, QTYPE, CHLTYPE_DISPLAY, CURDEPTH, IPPROCS, OPPROCS, QSGDISP, CLUSDATE, CLUSTIME, CLUSQMGR, CLUSQT, QMID]
+
+conversions:
+  QLOCAL->QREMOTE:
+    description: "Legacy local queue becomes a forwarding remote queue pointing at its NGDC replacement"
+    keep: [DESCR, DEFPSIST, DEFPRTY, DEFPRESP, PUT, DEFBIND, SCOPE, CLWLPRTY, CLWLRANK, CAPEXPRY, CUSTOM]
+    drop_all_others: true          # every other QLOCAL attribute is local-storage-only
+    drop_with_warning: [CLUSTER, CLUSNL, BOQNAME, TRIGGER, PROCESS, INITQ]
+    add:
+      RNAME: "{name}"
+      RQMNAME: "{target_qmgr}"
+      XMITQ: "{route_xmitq}"
+    preconditions:
+      - "CURDEPTH(0) on legacy queue (drained) - verified by verify_cutover_state"
+      - "IPPROCS(0): no consumers still attached to legacy queue"
+      - "Upstream producers re-pointed or tolerant of the extra hop"
+  QREMOTE->QREMOTE:
+    description: "Remote queue re-targeted for the new topology"
+    keep_all: true
+  QALIAS->QALIAS:
+    keep_all: true
+  QLOCAL->QLOCAL:
+    keep_all: true
+
+# NGDC topology / naming standards applied when regenerating infrastructure
+ngdc_standards:
+  xmitq_naming: "{remote_qmgr}"                 # XMITQ named after the remote QM (default name resolution)
+  sender_channel_naming: "{src_short}.TO.{dst_short}"
+  cluster_receiver_naming: "TO.{qmgr}"
+  default_sslciph: "TLS_AES_256_GCM_SHA384"
+  xmitq_defaults: {DEFPSIST: "YES", MAXDEPTH: "100000", TRIGGER: "YES", TRIGTYPE: "FIRST", INITQ: "SYSTEM.CHANNEL.INITQ"}

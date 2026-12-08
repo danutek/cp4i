@@ -1,0 +1,13 @@
+# =============================================================================
+# Migration wave definition for the WIRE application.
+# =============================================================================
+app: WIRE
+wave: W1
+change_window: "2026-12-12T02:00:00Z"
+moves:
+  LGCY.QM01: NGDC.QM01          # source QM -> target QM
+# Leave a forwarding QREMOTE on the legacy QM for every migrated endpoint queue
+# that still has upstream producers / reply-to references ("auto") or list names.
+legacy_forwarders: auto
+# Objects that must never be decommissioned on the legacy side while other apps use them
+protect_shared: true

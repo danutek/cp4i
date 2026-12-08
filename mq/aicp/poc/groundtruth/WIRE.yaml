@@ -1,0 +1,91 @@
+# =============================================================================
+# GROUND TRUTH ("answer key") for the WIRE application footprint.
+# Hand-curated by an MQ SME. Used ONLY by score_against_ground_truth() so the
+# audience can see recall/precision live. The discovery engine never reads it.
+#
+# key format: QMGR / OBJTYPE / NAME
+#   AUTHREC name = <profile>|<objtype>|principal:<p> or group:<g>
+#   CHLAUTH name = <channel>|<type>|<address-or-peer>
+# =============================================================================
+app: WIRE
+objects:
+  # ---- LGCY.QM01 (home) ----
+  - LGCY.QM01/QALIAS/WIRE.PAYMENT.OUT
+  - LGCY.QM01/QREMOTE/PAY.OUTBOUND.STD          # missing from IR360!
+  - LGCY.QM01/QREMOTE/PAYHUB                    # QM alias
+  - LGCY.QM01/QLOCAL/LGCY.QM02.XMIT             # shared with FXRATE
+  - LGCY.QM01/CHANNEL/QM01.TO.QM02
+  - LGCY.QM01/CHANNEL/QM02.TO.QM01
+  - LGCY.QM01/QREMOTE/LGCY.QM03                 # multi-hop QM alias
+  - LGCY.QM01/QREMOTE/TREAS.CUTOFF.QUERY        # only visible via live connections
+  - LGCY.QM01/QLOCAL/WIRE.CONFIRM.IN
+  - LGCY.QM01/QREMOTE/RTQA.PAYCONF              # reply-to alias (reverse lookup)
+  - LGCY.QM01/QALIAS/WIRE.SCREEN
+  - LGCY.QM01/QLOCAL/WIRE.SCREEN.RESP
+  - LGCY.QM01/CHANNEL/TO.LGCY.QM01
+  - LGCY.QM01/CHANNEL/TO.LGCY.QM02
+  - LGCY.QM01/QLOCAL/RECON.INITQ
+  - LGCY.QM01/PROCESS/RECON.PROC
+  - LGCY.QM01/QLOCAL/WIRE.BATCH.RECON
+  - LGCY.QM01/QLOCAL/WIRE.INBOUND.BOQ
+  - LGCY.QM01/QLOCAL/WIRE.INBOUND
+  - LGCY.QM01/TOPIC/PAY.EVENTS.WIRE
+  - LGCY.QM01/QALIAS/WIRE.STATUS.EVT
+  - LGCY.QM01/SUB/FRAUD.WIRE.STATUS             # downstream consumer (FRAUD)
+  - LGCY.QM01/QLOCAL/FRAUD.WIRE.EVENTS          # downstream consumer (FRAUD)
+  - LGCY.QM01/QLOCAL/PAY.REPAIR.QUEUE           # only visible via AUTHREC
+  - LGCY.QM01/QREMOTE/WIRE.LIMITS.CHECK
+  - LGCY.QM01/QREMOTE/WIRE.AUDIT.OUT
+  - LGCY.QM01/QALIAS/WIRE.LEGACY.FEED
+  - LGCY.QM01/CHANNEL/WIRE.SVRCONN
+  - LGCY.QM01/CHLAUTH/WIRE.SVRCONN|ADDRESSMAP|10.20.30.*
+  - LGCY.QM01/AUTHREC/LGCY.QM01|QMGR|principal:wireapp
+  - LGCY.QM01/AUTHREC/WIRE.**|QUEUE|principal:wireapp
+  - LGCY.QM01/AUTHREC/PAY.REPAIR.**|QUEUE|principal:wireapp
+  - LGCY.QM01/AUTHREC/PAY.EVENTS.WIRE|TOPIC|principal:wireapp
+  - LGCY.QM01/AUTHREC/TREAS.**|QUEUE|group:paysvc
+  # ---- LGCY.QM02 (hub / relay) ----
+  - LGCY.QM02/CHANNEL/QM01.TO.QM02
+  - LGCY.QM02/CHANNEL/QM02.TO.QM01
+  - LGCY.QM02/QLOCAL/LGCY.QM01
+  - LGCY.QM02/QLOCAL/PAY.ROUTER.IN              # relay intake (wire-router)
+  - LGCY.QM02/QREMOTE/LEDGER.POST.REQ           # relay output (wire-router)
+  - LGCY.QM02/QLOCAL/LGCY.QM03.XMIT
+  - LGCY.QM02/QREMOTE/LGCY.QM03
+  - LGCY.QM02/CHANNEL/QM02.TO.QM03
+  - LGCY.QM02/CHANNEL/QM03.TO.QM02
+  - LGCY.QM02/QREMOTE/SWIFT.INBOUND.WIRE        # upstream producer (SWIFTGW)
+  - LGCY.QM02/QLOCAL/AUDIT.WIRE.IN              # target of broken WIRE.AUDIT.OUT
+  # ---- LGCY.QM03 (core ledger) ----
+  - LGCY.QM03/CHANNEL/QM02.TO.QM03
+  - LGCY.QM03/CHANNEL/QM03.TO.QM02
+  - LGCY.QM03/QLOCAL/LGCY.QM02.XMIT
+  - LGCY.QM03/QREMOTE/LGCY.QM01                 # return-route QM alias
+  - LGCY.QM03/QLOCAL/CORE.LEDGER.POST
+  - LGCY.QM03/QLOCAL/CORE.LEDGER.POST.BOQ
+  - LGCY.QM03/QLOCAL/TREASURY.CUTOFF.SVC
+  # ---- LGCY.GW01 (cluster gateway) ----
+  - LGCY.GW01/QLOCAL/SANCTIONS.SCREEN.REQ
+  - LGCY.GW01/CHANNEL/TO.LGCY.GW01
+
+must_not_include:            # precision traps
+  - LGCY.QM01/QREMOTE/FX.RATE.PUB   # shares the XMITQ but belongs to FXRATE
+  - LGCY.QM02/QLOCAL/FX.RATES
+  - LGCY.QM01/QLOCAL/WIRE.TEMP.TEST # stale IR360 record, does not exist
+
+expected_findings:
+  - {code: BROKEN_REMOTE_TARGET, object: LGCY.QM01/QREMOTE/WIRE.LIMITS.CHECK}
+  - {code: MISSING_XMITQ, object: LGCY.QM01/QREMOTE/WIRE.AUDIT.OUT}
+  - {code: DANGLING_ALIAS, object: LGCY.QM01/QALIAS/WIRE.LEGACY.FEED}
+  - {code: MISSING_IN_IR360, object: LGCY.QM01/QREMOTE/PAY.OUTBOUND.STD}
+  - {code: STALE_IN_IR360, object: LGCY.QM01/QLOCAL/WIRE.TEMP.TEST}
+  - {code: ATTR_DRIFT_IR360, object: LGCY.QM01/QLOCAL/WIRE.INBOUND}
+  - {code: GR-001, object: NGDC.QM01/QLOCAL/WIRE.CONFIRM.IN}
+
+expected_telemetry:
+  lookback_30:
+    LGCY.QM01/QLOCAL/WIRE.BATCH.RECON: NO_OBSERVED_TRAFFIC
+    LGCY.QM02/QLOCAL/AUDIT.WIRE.IN: NO_OBSERVED_TRAFFIC
+    LGCY.QM03/QLOCAL/CORE.LEDGER.POST.BOQ: UNKNOWN
+  lookback_90:
+    LGCY.QM01/QLOCAL/WIRE.BATCH.RECON: INTERMITTENT
